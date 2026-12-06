@@ -398,7 +398,12 @@ function esc(s: string) {
 }
 
 // 오프라인 사용 (PWA)
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+const isNativeApp = !!(window as any).Capacitor?.isNativePlatform?.();
+if (isNativeApp) {
+  // 안드로이드 파일 선택기는 .dwg 확장자를 몰라서 파일이 회색으로 막히는 경우가 있음 → 모든 파일 허용
+  $<HTMLInputElement>('file').removeAttribute('accept');
+}
+if (!isNativeApp && 'serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 (window as any).__viewer = viewer; // 디버그/테스트용

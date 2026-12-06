@@ -9,9 +9,12 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "@mlightcad/libredwg-web": "0.9.10"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "typescript": "^5.6.0",
     "vite": "^6.0.0"
   }

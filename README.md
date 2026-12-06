@@ -32,3 +32,9 @@ npm run build    # dist/ 에 배포용 파일 생성 (정적 호스팅 아무 �
 
 ## 라이선스
 해석기(libredwg-web)가 GPL-3.0 이므로 이 앱도 GPL-3.0 을 따릅니다.
+
+## 안드로이드 앱(APK)
+[Capacitor](https://capacitorjs.com)로 같은 웹앱을 안드로이드 앱으로 포장합니다.
+GitHub Actions(`.github/workflows/android.yml`)가 푸시할 때마다 `smartpo-cad-viewer.apk`(디버그 서명)를 만들어 실행 결과의 Artifacts 에 올립니다.
+
+직접 빌드: `npm run build && npx cap sync android && cd android && ./gradlew assembleDebug` (JDK 21, Android SDK 필요)

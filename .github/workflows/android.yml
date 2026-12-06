@@ -1,0 +1,51 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk smartpo-cad-viewer.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartpo-cad-viewer-apk
+          path: smartpo-cad-viewer.apk
+      # 폰에서 바로 받을 수 있도록 "최신 APK" 릴리스에 올림 (푸시할 때마다 교체)
+      - name: Publish to release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: 스마트포 캐드뷰어 최신 APK
+          prerelease: true
+          make_latest: false
+          target_commitish: ${{ github.sha }}
+          body: |
+            안드로이드 폰에서 아래 smartpo-cad-viewer.apk 를 눌러 내려받아 설치하세요.
+            (빌드 커밋: ${{ github.sha }})
+          files: smartpo-cad-viewer.apk

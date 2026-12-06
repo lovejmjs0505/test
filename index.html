@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b2430" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>스마트포 캐드뷰어</title>
+</head>
+<body>
+  <header class="topbar">
+    <label class="btn primary" title="도면 열기">
+      📂 열기
+      <input id="file" type="file" accept=".dwg,.dxf,application/acad,image/vnd.dwg,application/octet-stream" hidden />
+    </label>
+    <div id="title" class="title">도면을 열어주세요</div>
+    <button id="btnFit" class="btn icon" title="전체 보기">⛶</button>
+    <button id="btnList" class="btn" title="블록 목록·수량">블록 수량</button>
+  </header>
+
+  <main class="stage">
+    <canvas id="cv"></canvas>
+    <div id="empty" class="empty">
+      <h1>스마트포 캐드뷰어</h1>
+      <p>위의 <b>📂 열기</b>를 눌러 DWG(또는 DXF) 도면을 선택하세요.</p>
+      <ul>
+        <li>두 손가락으로 확대·축소, 한 손가락으로 이동</li>
+        <li><b>선택</b> 모드에서 블록을 누르면 블록 이름과 같은 블록 수량</li>
+        <li><b>길이 측정</b> 모드에서 점을 차례로 누르면 구간·합계 길이</li>
+        <li><b>영역 수량</b> 모드에서 한 손가락으로 끌어 사각형을 그리면 그 안의 블록 수량 (층별 집계)</li>
+      </ul>
+      <p class="muted">도면은 폰 안에서만 열리며 서버로 전송되지 않습니다.</p>
+    </div>
+    <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busyMsg">여는 중…</div></div>
+    <div id="toast" class="toast" hidden></div>
+
+    <div id="measureBar" class="measurebar" hidden>
+      <div class="mrow">
+        <div>
+          <div class="mlabel">합계</div>
+          <div id="mTotal" class="mtotal">0</div>
+          <div id="mLast" class="mlabel"></div>
+        </div>
+        <div class="mbtns">
+          <button id="mUndo" class="btn">↶ 취소</button>
+          <button id="mClear" class="btn">지우기</button>
+        </div>
+      </div>
+      <div class="mrow small">
+        <label><input id="mSnap" type="checkbox" checked /> 끝점 맞춤</label>
+        <label>도면단위
+          <select id="mUnit">
+            <option value="1">mm</option>
+            <option value="10">cm</option>
+            <option value="1000">m</option>
+            <option value="25.4">inch</option>
+          </select>
+        </label>
+        <label>배율 1:<input id="mScale" type="number" value="1" min="0.0001" step="any" /></label>
+      </div>
+    </div>
+  </main>
+
+  <nav class="toolbar">
+    <button id="modeSelect" class="tool active">👆<span>선택</span></button>
+    <button id="modeMeasure" class="tool">📏<span>길이 측정</span></button>
+    <button id="modeArea" class="tool">⬚<span>영역 수량</span></button>
+    <button id="toggleNames" class="tool">🏷️<span>블록명 표시</span></button>
+    <button id="toggleText" class="tool active">🔤<span>문자</span></button>
+  </nav>
+
+  <section id="sheet" class="sheet" hidden>
+    <div class="sheet-head">
+      <div id="sheetTitle" class="sheet-title"></div>
+      <button id="sheetClose" class="btn icon">✕</button>
+    </div>
+    <div id="sheetBody" class="sheet-body"></div>
+  </section>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

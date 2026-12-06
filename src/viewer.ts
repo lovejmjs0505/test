@@ -3,11 +3,13 @@
  */
 import type { Drawing, InsertItem } from './types';
 
-export type Mode = 'select' | 'measure';
+export type Mode = 'select' | 'measure' | 'area';
 
 export interface ViewerEvents {
   onTap(x: number, y: number, sx: number, sy: number): void;
   onViewChange?(): void;
+  /** 영역 선택 모드에서 사각형을 다 그렸을 때 (origin 기준 minx,miny,maxx,maxy) */
+  onRect?(r: [number, number, number, number]): void;
 }
 
 interface Overlay {
@@ -17,6 +19,8 @@ interface Overlay {
   selected: InsertItem | null;
   /** 측정 점들 (origin 기준 좌표) */
   measure: [number, number][];
+  /** 영역 사각형 (origin 기준 두 꼭짓점) */
+  rect: [number, number, number, number] | null;
   /** 측정 라벨 포맷 함수 */
   fmt: (len: number) => string;
   /** 마지막 스냅 표시 */
@@ -34,9 +38,11 @@ export class Viewer {
   showText = true;
   /** 블록 이름을 도면 위에 표시 */
   showBlockNames = false;
+  /** true 이면 한 손가락 끌기가 이동 대신 사각형 그리기 */
+  rectMode = false;
   /** 블록 표시 이름 변환 */
   blockLabel: (it: InsertItem) => string = (it) => it.name;
-  overlay: Overlay = { highlight: [], selected: null, measure: [], fmt: (l) => l.toFixed(0), snapMark: null };
+  overlay: Overlay = { highlight: [], selected: null, measure: [], rect: null, fmt: (l) => l.toFixed(0), snapMark: null };
 
   private lines: { color: string; path: Path2D }[] = [];
   private fills: { color: string; path: Path2D }[] = [];
@@ -47,7 +53,7 @@ export class Viewer {
   private idleTimer = 0;
   private raf = 0;
   private pointers = new Map<number, { x: number; y: number }>();
-  private gesture: { startX: number; startY: number; t: number; moved: boolean; pinchDist: number; midX: number; midY: number } | null = null;
+  private gesture: { startX: number; startY: number; t: number; moved: boolean; multi?: boolean; pinchDist: number; midX: number; midY: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement, private ev: ViewerEvents) {
     this.canvas = canvas;
@@ -212,6 +218,7 @@ export class Viewer {
         const [x0, y0] = this.toScreen(it.bbox[0], it.bbox[3]);
         const [x1, y1] = this.toScreen(it.bbox[2], it.bbox[1]);
         if (x1 < 0 || y1 < 0 || x0 > this.W || y0 > this.H) continue;
+        if (x1 - x0 > this.W * 0.5 || y1 - y0 > this.H * 0.5) continue; // 도곽·배경도면 같은 큰 블록은 생략
         const label = this.blockLabel(it);
         const w = ctx.measureText(label).width + 6;
         const cx = (x0 + x1) / 2;
@@ -259,6 +266,17 @@ export class Viewer {
         ctx.fillText(label, mx, my);
       }
     }
+    if (o.rect) {
+      const [x0, y0] = this.toScreen(o.rect[0], o.rect[1]);
+      const [x1, y1] = this.toScreen(o.rect[2], o.rect[3]);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = '#40c4ff';
+      ctx.fillStyle = 'rgba(64,196,255,0.10)';
+      ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+      ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+      ctx.setLineDash([]);
+    }
     if (o.snapMark) {
       const [x, y] = this.toScreen(o.snapMark[0], o.snapMark[1]);
       ctx.lineWidth = 2;
@@ -278,6 +296,7 @@ export class Viewer {
         this.gesture = { startX: e.offsetX, startY: e.offsetY, t: performance.now(), moved: false, pinchDist: 0, midX: 0, midY: 0 };
       } else if (this.pointers.size === 2 && this.gesture) {
         this.gesture.moved = true;
+        this.gesture.multi = true;
         const [a, b] = [...this.pointers.values()];
         this.gesture.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
         this.gesture.midX = (a.x + b.x) / 2; this.gesture.midY = (a.y + b.y) / 2;
@@ -290,7 +309,12 @@ export class Viewer {
       if (this.pointers.size === 1) {
         const dx = e.offsetX - p.x, dy = e.offsetY - p.y;
         if (!g.moved && Math.hypot(e.offsetX - g.startX, e.offsetY - g.startY) > 8) g.moved = true;
-        if (g.moved) { this.tx += dx; this.ty += dy; this.startInteract(); }
+        if (g.moved && this.rectMode && !g.multi) {
+          const [ax, ay] = this.toWorld(g.startX, g.startY);
+          const [bx, by] = this.toWorld(e.offsetX, e.offsetY);
+          this.overlay.rect = [ax, ay, bx, by];
+          this.requestFrame();
+        } else if (g.moved) { this.tx += dx; this.ty += dy; this.startInteract(); }
         p.x = e.offsetX; p.y = e.offsetY;
       } else if (this.pointers.size >= 2) {
         p.x = e.offsetX; p.y = e.offsetY;
@@ -314,6 +338,10 @@ export class Viewer {
         if (g && !g.moved && performance.now() - g.t < 600) {
           const [wx, wy] = this.toWorld(e.offsetX, e.offsetY);
           this.ev.onTap(wx, wy, e.offsetX, e.offsetY);
+        }
+        if (g && g.moved && this.rectMode && !g.multi && this.overlay.rect) {
+          const r = this.overlay.rect;
+          this.ev.onRect?.([Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])]);
         }
         this.gesture = null;
       } else if (this.pointers.size === 1 && g) {

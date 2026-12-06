@@ -14,6 +14,7 @@ let selectedName: string | null = null;
 const viewer = new Viewer(canvas, {
   onTap: handleTap,
   onViewChange: () => { if (listOpen) scheduleListRefresh(); },
+  onRect: showArea,
 });
 
 // ---------------- 파일 열기 ----------------
@@ -82,6 +83,10 @@ function setMode(m: Mode) {
   mode = m;
   $('modeSelect').classList.toggle('active', m === 'select');
   $('modeMeasure').classList.toggle('active', m === 'measure');
+  $('modeArea').classList.toggle('active', m === 'area');
+  viewer.rectMode = m === 'area';
+  if (m !== 'area') viewer.overlay.rect = null;
+  if (m === 'area') toast('한 손가락으로 끌어서 영역을 지정하세요. 확대·이동은 두 손가락으로 합니다.', 4000);
   $('measureBar').hidden = m !== 'measure';
   if (m === 'measure') closeSheet();
   viewer.overlay.snapMark = null;
@@ -89,6 +94,7 @@ function setMode(m: Mode) {
 }
 $('modeSelect').onclick = () => setMode('select');
 $('modeMeasure').onclick = () => setMode('measure');
+$('modeArea').onclick = () => setMode('area');
 $('toggleNames').onclick = () => {
   viewer.showBlockNames = !viewer.showBlockNames;
   $('toggleNames').classList.toggle('active', viewer.showBlockNames);
@@ -106,13 +112,14 @@ $('sheetClose').onclick = () => {
   selectedName = null;
   viewer.overlay.highlight = [];
   viewer.overlay.selected = null;
+  viewer.overlay.rect = null;
   viewer.requestFrame();
 };
 
 viewer.blockLabel = (it) => displayName(it.name);
 
 function displayName(name: string) {
-  if (/^\*U\d+/i.test(name)) return `${name} (동적/익명)`;
+  if (/^\*U\d+/i.test(name)) return `${name} (익명)`;
   return name;
 }
 
@@ -131,6 +138,7 @@ function handleTap(wx: number, wy: number) {
     viewer.requestFrame();
     return;
   }
+  if (mode === 'area') return;
   // 선택 모드: 누른 위치의 블록 찾기 (가장 작은 것)
   const tol = 8 / viewer.scale;
   let best: InsertItem | null = null, bestArea = Infinity;
@@ -236,12 +244,12 @@ function openList() {
   const q = $<HTMLInputElement>('lq');
   q.oninput = () => { listFilter = q.value; renderListRows(); };
   $('lCsv').onclick = exportCsv;
-  $('lCopy').onclick = copyTable;
+  $('lCopy').onclick = () => copyTable();
   renderListRows();
 }
 
-function sortedGroups() {
-  return [...groups.entries()].sort((a, b) => {
+function sortedGroups(g: Map<string, InsertItem[]> = groups) {
+  return [...g.entries()].sort((a, b) => {
     const an = a[0].startsWith('*') ? 1 : 0, bn = b[0].startsWith('*') ? 1 : 0;
     return an - bn || b[1].length - a[1].length || a[0].localeCompare(b[0], 'ko');
   });
@@ -273,9 +281,9 @@ function renderListRows() {
 }
 
 /** 엑셀·카톡에 붙여넣을 수 있도록 탭으로 구분한 표를 복사 */
-function copyTable() {
+function copyTable(src: [string, InsertItem[]][] = sortedGroups()) {
   const rows = ['블록명\t수량\t레이어'];
-  for (const [name, items] of sortedGroups()) {
+  for (const [name, items] of src) {
     rows.push([name, items.length, [...new Set(items.map((i) => i.layer))].join(' / ')].join('\t'));
   }
   navigator.clipboard.writeText(rows.join('\n'))
@@ -309,6 +317,34 @@ const csvCell = (v: unknown) => {
   const s = String(v);
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
+
+// ---------------- 영역 수량 ----------------
+function showArea(r: [number, number, number, number]) {
+  if (!drawing) return;
+  const inside = drawing.inserts.filter((it) => it.x >= r[0] && it.x <= r[2] && it.y >= r[1] && it.y <= r[3]);
+  const g = new Map<string, InsertItem[]>();
+  for (const it of inside) {
+    let a = g.get(it.name);
+    if (!a) g.set(it.name, (a = []));
+    a.push(it);
+  }
+  const rows = sortedGroups(g);
+  viewer.overlay.highlight = inside;
+  viewer.overlay.selected = null;
+  viewer.requestFrame();
+  const fmt = (v: number) => fmtLen(v);
+  openSheet(`영역 안 블록 ${inside.length.toLocaleString()}개 (${g.size}종)`, `
+    <div class="muted">영역 크기 ${fmt(r[2] - r[0])} × ${fmt(r[3] - r[1])} · 블록 삽입점이 영역 안에 있는 것만 셉니다</div>
+    <div class="row-btns"><button class="btn" id="aCopy">표 복사</button></div>
+    <table class="list"><thead><tr><th>블록명</th><th class="n">수량</th></tr></thead><tbody>
+    ${rows.map(([n, a]) => `<tr data-n="${esc(n)}"><td>${esc(n)}${n.startsWith('*') ? '<span class="tag">익명</span>' : ''}</td><td class="n">${a.length.toLocaleString()}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">영역 안에 블록이 없습니다</td></tr>'}
+    </tbody></table>`);
+  $('aCopy').onclick = () => copyTable(rows);
+  $('sheetBody').querySelectorAll('tr[data-n]').forEach((tr) => tr.addEventListener('click', () => {
+    viewer.overlay.highlight = g.get((tr as HTMLElement).dataset.n!) || [];
+    viewer.requestFrame();
+  }));
+}
 
 // ---------------- 길이 측정 ----------------
 function unitToMm() {
